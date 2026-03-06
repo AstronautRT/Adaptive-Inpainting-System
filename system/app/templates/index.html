@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>不规则遮挡图像补全系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+
+<body class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="mx-auto max-w-6xl px-4 py-6">
+    <!-- Header -->
+    <div class="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5 shadow-[0_20px_60px_rgba(0,0,0,.35)]">
+      <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div class="flex items-center gap-3">
+          <div class="h-10 w-10 grid place-items-center rounded-xl bg-emerald-400/10 border border-emerald-300/20">🧩</div>
+          <div>
+            <div class="text-xl font-extrabold tracking-wide">不规则遮挡图像补全系统</div>
+            <div class="text-xs text-slate-300/80">上传 → 语义候选区交互 → 生成掩码 → 补全 → 指标与下载（答辩展示版）</div>
+          </div>
+        </div>
+        <div class="text-xs font-mono text-slate-200/80 rounded-full border border-white/10 bg-white/5 px-3 py-2">
+          FastAPI · High-end UI · Ready for MAE/API
+        </div>
+      </div>
+    </div>
+
+    <!-- Main -->
+    <div class="mt-5 grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
+      <!-- Left panel -->
+      <div class="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
+        <div class="flex items-center justify-between">
+          <div class="text-sm font-semibold text-slate-200">步骤面板</div>
+          <div id="badgeStep" class="text-xs rounded-full border border-white/10 bg-white/5 px-3 py-1 text-slate-200/80">
+            Step 1/3
+          </div>
+        </div>
+
+        <!-- Stepper -->
+        <div class="mt-3 grid gap-2 md:grid-cols-3">
+          <div class="step" id="s1">① 上传图片</div>
+          <div class="step" id="s2">② 选择候选区域并生成掩码</div>
+          <div class="step" id="s3">③ 补全与指标</div>
+        </div>
+
+        <!-- Upload -->
+        <div class="mt-4 rounded-xl border border-white/10 bg-black/20 p-4">
+          <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div class="flex-1">
+              <div class="text-sm font-semibold">1) 上传图像</div>
+              <div class="text-xs text-slate-300/80 mt-1">支持 JPG / PNG / WEBP。系统会预处理为 224×224。</div>
+              <div class="mt-3">
+                <label class="block text-xs text-slate-300/80 mb-2">拖拽或点击选择文件</label>
+                <input id="file" type="file" accept=".jpg,.jpeg,.png,.webp"
+                  class="w-full cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-400/20 file:px-3 file:py-2 file:text-emerald-100 hover:bg-white/10" />
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button id="btnUpload"
+                class="rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-4 py-3 text-sm font-semibold hover:bg-emerald-400/20 active:translate-y-[1px]">
+                上传并分析
+              </button>
+              <button id="btnReset"
+                class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm hover:bg-white/10 active:translate-y-[1px]">
+                重置
+              </button>
+            </div>
+          </div>
+          <div id="status" class="mt-3 text-xs rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-slate-200/80">
+            等待上传…
+          </div>
+        </div>
+
+        <!-- Mask select -->
+        <div class="mt-4 rounded-xl border border-white/10 bg-black/20 p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-sm font-semibold">2) 语义候选区选择</div>
+              <div class="text-xs text-slate-300/80 mt-1">点击画布中的候选框即可选中/取消。</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-xs text-slate-300/80">扩展(px)</label>
+              <input id="expandPx" type="number" value="6" min="0" max="40"
+                class="w-20 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm outline-none" />
+            </div>
+          </div>
+
+          <div class="mt-3 grid gap-3 md:grid-cols-[260px_1fr]">
+            <div class="rounded-xl border border-white/10 bg-white/5 p-3">
+              <div class="text-xs text-slate-300/80 mb-2">候选列表</div>
+              <div id="boxList" class="flex flex-col gap-2"></div>
+
+              <div class="mt-3 flex gap-2">
+                <button id="btnClear"
+                  class="flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm hover:bg-white/10">
+                  清空选择
+                </button>
+                <button id="btnMask"
+                  class="flex-1 rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-3 py-2 text-sm font-semibold hover:bg-emerald-400/20">
+                  生成掩码
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-white/10 bg-white/5 p-3 flex flex-col items-center">
+              <div class="text-xs text-slate-300/80 mb-2 self-start">交互画布（224×224）</div>
+              <canvas id="canvas" width="224" height="224"
+                class="rounded-xl border border-white/10 bg-black/30"></canvas>
+              <div class="mt-2 text-xs text-slate-300/70">
+                提示：答辩时可用“点击框 → mask预览 → result对比”展示系统闭环
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inpaint -->
+        <div class="mt-4 rounded-xl border border-white/10 bg-black/20 p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-sm font-semibold">3) 补全与评估</div>
+              <div class="text-xs text-slate-300/80 mt-1">默认 OpenCV，可切换为第四章模型/API。</div>
+            </div>
+          </div>
+
+          <div class="mt-3 grid gap-3 md:grid-cols-3">
+            <div class="rounded-xl border border-white/10 bg-white/5 p-3">
+              <div class="text-xs text-slate-300/80 mb-1">补全引擎</div>
+              <select id="engine"
+                class="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none">
+                <option value="opencv_telea" selected>OpenCV Telea（默认）</option>
+                <option value="placeholder">占位（直接返回原图）</option>
+                <option value="api">API（调用你第四章模型服务）</option>
+              </select>
+            </div>
+
+            <div class="rounded-xl border border-white/10 bg-white/5 p-3">
+              <div class="text-xs text-slate-300/80 mb-1">API URL（仅 API 模式）</div>
+              <input id="apiUrl" type="text" placeholder="http://127.0.0.1:9100"
+                class="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none" />
+              <div class="text-[11px] text-slate-300/60 mt-2">你后续部署 Inpaint-MAE 后填这里即可。</div>
+            </div>
+
+            <div class="rounded-xl border border-white/10 bg-white/5 p-3">
+              <div class="text-xs text-slate-300/80 mb-1">OpenCV 半径</div>
+              <input id="radius" type="number" value="3" min="1" max="20"
+                class="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none" />
+              <div class="mt-3 flex gap-2">
+                <button id="btnInpaint"
+                  class="flex-1 rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-3 py-2 text-sm font-semibold hover:bg-emerald-400/20">
+                  开始补全
+                </button>
+                <a id="btnDownload" href="#" download
+                  class="flex-1 text-center rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm hover:bg-white/10">
+                  下载结果
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div id="metrics" class="mt-3 text-xs rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-slate-200/80">
+            指标：—
+          </div>
+        </div>
+      </div>
+
+      <!-- Right panel -->
+      <div class="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
+        <div class="text-sm font-semibold text-slate-200">结果对比</div>
+        <div class="mt-3 grid gap-3">
+          <div class="imgcard">
+            <div class="imgtitle">原图</div>
+            <img id="imgOriginal" />
+          </div>
+          <div class="imgcard">
+            <div class="imgtitle">掩码预览</div>
+            <img id="imgMask" />
+          </div>
+          <div class="imgcard">
+            <div class="imgtitle">补全结果</div>
+            <img id="imgResult" />
+          </div>
+        </div>
+
+        <div class="mt-4 text-xs text-slate-300/80 leading-6 rounded-xl border border-white/10 bg-black/20 p-4">
+          <div class="font-semibold text-slate-200 mb-1">答辩讲解要点（建议你直接照读）</div>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>系统采用“上传—先验分析—交互式区域选择—补全—评估”闭环流程。</li>
+            <li>第三章输出语义/视觉先验，用于指导掩码生成（当前是占位，可替换 VLM/MAE 注意力）。</li>
+            <li>第四章补全模型可内嵌 PyTorch 推理，或通过 API 调用部署服务。</li>
+            <li>系统提供 PSNR/SSIM 指标与结果下载，便于实验对比与可视化展示。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-5 text-xs text-slate-400/80 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+      <div>© 不规则遮挡图像补全系统 · High-end UI</div>
+      <div class="font-mono">Tip: 你只需替换 priors.py / inpaint.py 即可接入第三/四章核心算法</div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

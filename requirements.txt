@@ -1,0 +1,11 @@
+torch>=2.1
+numpy>=1.23
+pyyaml>=6.0
+tqdm>=4.66
+einops>=0.7
+opencv-python>=4.8
+pillow>=10.0
+scikit-image>=0.22
+lpips>=0.1.4
+clean-fid>=0.1.35
+open_clip_torch>=2.24.0

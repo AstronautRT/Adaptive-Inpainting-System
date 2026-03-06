@@ -1,0 +1,24 @@
+# configs/linear_probe_imagenet100.yaml
+exp_name: linear_probe_imagenet100
+seed: 42
+
+data:
+  dataset: imagenet100
+  root: /root/autodl-tmp/dataset/ImageNet100
+  img_size: 224
+  num_workers: 8
+  batch_size: 256
+
+model:
+  backbone_ckpt: /root/autodl-tmp/outputs/pretrain_adaptive_mae_imagenet100/checkpoints/last.pt
+  embed_dim: 768
+  num_classes: 100
+
+optim:
+  epochs: 90
+  lr: 0.1
+  weight_decay: 0.0
+  momentum: 0.9
+
+log:
+  out_dir: outputs

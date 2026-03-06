@@ -1,0 +1,48 @@
+# configs/pretrain_imagenet100.yaml
+exp_name: pretrain_adaptive_mae_imagenet100
+seed: 42
+
+data:
+  dataset: imagenet_folder
+  root: /root/autodl-tmp/dataset/ImageNet100
+  img_size: 224
+  num_workers: 8
+  batch_size: 256
+
+model:
+  arch: mae_vit_base
+  patch_size: 16
+  embed_dim: 768
+  depth: 12
+  num_heads: 12
+  decoder_embed_dim: 512
+  decoder_depth: 8
+  decoder_num_heads: 16
+
+masking:
+  type: adaptive  # [random, block, grid, adaptive]
+  rho_min: 0.40
+  rho_max: 0.85
+  tau: 0.3        # score temperature
+  gumbel_tau: 1.0 # sampling temperature (lambda)
+  gumbel_tau_min: 0.1
+  gumbel_tau_decay: 0.9995
+
+  use_semantic_prior: true
+  use_visual_prior: true
+  visual_prior: sobel # [sobel, vit_attn]
+  semantic_prior_source: none # [none, precomputed_pt] see below
+  semantic_prior_path: ""
+
+optim:
+  epochs: 400
+  lr: 1.5e-4
+  weight_decay: 0.05
+  betas: [0.9, 0.95]
+  warmup_epochs: 20
+  grad_clip: 1.0
+
+log:
+  out_dir: outputs
+  save_every: 10
+  sample_every: 5

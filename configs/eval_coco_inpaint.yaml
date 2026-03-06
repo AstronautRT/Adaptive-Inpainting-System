@@ -1,0 +1,24 @@
+# configs/eval_coco_inpaint.yaml
+exp_name: eval_inpaint_coco
+
+data:
+  dataset: coco_inpaint
+  img_dir: /root/autodl-tmp/dataset/COCO2017
+  ann: /root/autodl-tmp/dataset/COCO2017/annotations/instances_val2017.json
+  img_size: 224
+  num_workers: 8
+  batch_size: 32
+  mask:
+    type: free_form
+
+model:
+  ckpt: /root/autodl-tmp/outputs/finetune_inpaint_coco/checkpoints/best.pt
+
+metrics:
+  psnr: true
+  ssim: true
+  lpips: true
+  fid: true
+
+log:
+  out_dir: outputs

@@ -1,0 +1,44 @@
+# configs/finetune_coco_inpaint.yaml
+exp_name: finetune_inpaint_coco
+seed: 42
+
+data:
+  dataset: coco
+  img_dir: /root/autodl-tmp/dataset/COCO2017
+  ann: /root/autodl-tmp/dataset/COCO2017/annotations/instances_train2017.json
+  img_size: 224
+  num_workers: 8
+  batch_size: 64
+  mask:
+    type: free_form  # [free_form, random, block, grid, adaptive]
+    max_strokes: 10
+    max_vertices: 12
+    max_width: 40
+
+priors:
+  semantic_prior: coco_bbox  # [none, coco_bbox, precomputed]
+  precomputed_path: ""
+  visual_prior: sobel
+
+model:
+  backbone_init: /root/autodl-tmp/outputs/pretrain_adaptive_mae_imagenet100/checkpoints/last.pt
+  use_semantic_fusion: true
+  embed_dim: 768
+
+loss:
+  lambda_rec: 1.0
+  lambda_ms: 0.5
+  lambda_per: 0.1
+  lambda_sem: 0.1
+
+optim:
+  epochs: 200
+  lr: 1.0e-4
+  weight_decay: 0.05
+  betas: [0.9, 0.95]
+  warmup_epochs: 5
+
+log:
+  out_dir: outputs
+  save_every: 10
+  sample_every: 2
