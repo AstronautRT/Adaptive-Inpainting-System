@@ -12,17 +12,8 @@ from .utils.seed import seed_everything
 from .utils.logger import SimpleLogger
 
 from .datasets.imagenet_folder import ImageNetFolder
-from .datasets.priors import sobel_visual_prior
 from .models.mae import SoftMaskedMAE
 from .models.adaptive_mask import MaskSelectionMLP, AdaptiveSampler, ratio_penalty
-
-def unnormalize_to_uint8(x: torch.Tensor) -> torch.Tensor:
-    # x: (B,3,H,W) normalized by ImageNet mean/std
-    mean = torch.tensor([0.485, 0.456, 0.406], device=x.device).view(1,3,1,1)
-    std  = torch.tensor([0.229, 0.224, 0.225], device=x.device).view(1,3,1,1)
-    y = x * std + mean
-    y = (y.clamp(0,1) * 255.0).to(torch.uint8)
-    return y
 
 def main():
     ap = argparse.ArgumentParser()
@@ -61,6 +52,13 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model.to(device); msm.to(device); asm.to(device)
 
+    # [新增] 视觉先验：加载冻结的 ViT 模型提取注意力 (对应论文 3.3.2.2 视觉先验提取)
+    logger.info("Loading frozen DINO-ViT for visual prior (H_att)...")
+    frozen_vit = torch.hub.load('facebookresearch/dino:main', 'dino_vits16').to(device)
+    frozen_vit.eval()
+    for param in frozen_vit.parameters():
+        param.requires_grad = False
+
     params = list(model.parameters()) + list(msm.parameters())
     opt = torch.optim.AdamW(params, lr=float(cfg["optim"]["lr"]), weight_decay=float(cfg["optim"]["weight_decay"]), betas=tuple(cfg["optim"]["betas"]))
     scaler = torch.cuda.amp.GradScaler(enabled=torch.cuda.is_available())
@@ -75,27 +73,35 @@ def main():
     step = 0
     for ep in range(1, epochs + 1):
         model.train(); msm.train()
-        for x, _ in dl:
+        # 注意：这里假设 Dataset 返回 (图像张量, 离线语义先验张量)
+        for x, hsem_batch in dl:
             x = x.to(device, non_blocking=True)
+
+            # [修改] 正确加载离线语义先验 H_sem (对应论文 3.3.2.1)
+            # 如果 Dataset 暂时不支持返回 hsem_batch，兼容退化为 0
+            if isinstance(hsem_batch, torch.Tensor) and hsem_batch.dim() == 2:
+                hsem = hsem_batch.to(device, non_blocking=True)
+            else:
+                B, N = x.shape[0], (x.shape[2]//mcfg["patch_size"])**2
+                hsem = torch.zeros((B, N), device=device)
 
             # global feature v_img from patch embeddings (no mask)
             with torch.no_grad():
                 patch_tokens = model.encoder.patch_embed(x)  # (B,N,D)
-                v_img = patch_tokens.mean(dim=1)            # (B,D)
+                v_img = patch_tokens.mean(dim=1)             # (B,D)
 
             alpha, beta, rho = msm(v_img, rho_min=rho_min, rho_max=rho_max)  # (B,1)
 
-            # priors (ImageNet100 no bbox by default)
-            B, N, D = patch_tokens.shape
-            hsem = torch.zeros((B, N), device=device)
-            if cfg["masking"]["visual_prior"] == "sobel":
-                # compute on CPU via uint8
-                img_u8 = unnormalize_to_uint8(x).permute(0,2,3,1).cpu().numpy()
-                gh = gw = int(cfg["data"]["img_size"]) // int(mcfg["patch_size"])
-                hatt_list = [sobel_visual_prior(img_u8[i], gh, gw) for i in range(B)]
-                hatt = torch.from_numpy(__import__("numpy").stack(hatt_list)).to(device)
-            else:
-                hatt = torch.zeros((B, N), device=device)
+            # [修改] 动态计算视觉先验 H_att (替换原有 Sobel，使用预训练的 ViT 注意力)
+            with torch.no_grad():
+                # 获取注意力图 (B, num_heads, 1+N, 1+N)
+                attns = frozen_vit.get_last_selfattention(x)
+                # 提取 [CLS] 对 Patch 的注意力均值
+                cls_attn = attns[:, :, 0, 1:].mean(dim=1)     # (B, N)
+                # Min-Max 归一化到 [0, 1]
+                hatt_min = cls_attn.min(dim=1, keepdim=True)[0]
+                hatt_max = cls_attn.max(dim=1, keepdim=True)[0]
+                hatt = (cls_attn - hatt_min) / (hatt_max - hatt_min + 1e-6)
 
             S, m_soft, m_hard = asm(hsem, hatt, alpha, beta, rho, gumbel_tau=gumbel_tau, hard_topk=False)
 
